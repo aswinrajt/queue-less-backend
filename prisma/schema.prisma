@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Business {
+  id           String   @id
+  name         String
+  slug         String   @unique
+  plan         String   @default("Free")
+  timezone     String   @default("Asia/Kolkata")
+  phone        String   @default("")
+  address      String   @default("")
+  businessType String
+  publicPage   String   @default("{}")
+  workingHours String   @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users         User[]
+  queues        Queue[]
+  customers     Customer[]
+  notifications Notification[]
+}
+
+model User {
+  id           String   @id
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  email        String   @unique
+  phone        String
+  passwordHash String
+  role         String
+  status       String   @default("Active")
+  queueIds     String   @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model RefreshToken {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Queue {
+  id                String   @id
+  businessId        String
+  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  slug              String
+  name              String
+  location          String   @default("Main counter")
+  description       String   @default("")
+  status            String   @default("active")
+  avgServiceMinutes Int      @default(5)
+  capacity          Int      @default(100)
+  tokenPrefix       String
+  nextTokenNumber   Int      @default(1)
+  openHours         String   @default("09:00 – 18:00")
+  staffIds          String   @default("[]")
+  settings          String   @default("{}")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  tickets Ticket[]
+
+  @@unique([businessId, name])
+  @@unique([businessId, slug])
+}
+
+model Ticket {
+  id             String    @id
+  queueId        String
+  queue          Queue     @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  token          String
+  name           String
+  phone          String    @default("")
+  partySize      Int       @default(1)
+  status         String    @default("waiting")
+  channel        String    @default("Web link")
+  joinedAt       DateTime  @default(now())
+  waitedMinutes  Int       @default(0)
+  serviceMinutes Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([queueId, status])
+  @@index([token])
+}
+
+model Customer {
+  id         String   @id
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  phone      String
+  visits     Int      @default(0)
+  lastVisit  DateTime @default(now())
+  noShows    Int      @default(0)
+  avgWait    Int      @default(0)
+  tags       String   @default("[]")
+  notes      String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tickets Ticket[]
+
+  @@index([businessId, phone])
+}
+
+model Notification {
+  id         String   @id
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title      String
+  body       String
+  kind       String
+  unread     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
