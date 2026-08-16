@@ -97,6 +97,7 @@ export async function login(input: { email: string; password: string; rememberMe
     include: { business: true },
   });
   if (!user) throw unauthorized("Invalid email or password");
+  if (user.status === "Invited") throw unauthorized("Accept your invite before signing in");
   const ok = await bcrypt.compare(input.password, user.passwordHash);
   if (!ok) throw unauthorized("Invalid email or password");
   return {
@@ -135,4 +136,42 @@ export async function refresh(refreshToken: string) {
   await prisma.refreshToken.delete({ where: { id: record.id } });
   const tokens = await issueTokens(record.user);
   return { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn, refreshToken: tokens.refreshToken };
+}
+
+export async function forgotPassword(email: string) {
+  const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+  if (!user) return { message: "If an account exists, a reset link is on its way." };
+
+  await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+  const token = createRefreshToken();
+  await prisma.passwordResetToken.create({
+    data: {
+      id: id("pw"),
+      userId: user.id,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+    },
+  });
+  const resetUrl = `${env.publicAppUrl}/reset-password?token=${token}`;
+  if (env.nodeEnv !== "production") {
+    console.log(`[dev] Password reset for ${user.email}: ${resetUrl}`);
+  }
+  return { message: "If an account exists, a reset link is on its way.", resetUrl: env.nodeEnv !== "production" ? resetUrl : undefined };
+}
+
+export async function resetPassword(token: string, password: string) {
+  const record = await prisma.passwordResetToken.findFirst({
+    where: { tokenHash: hashToken(token) },
+    include: { user: true },
+  });
+  if (!record || record.expiresAt < new Date()) {
+    throw unauthorized("Invalid or expired reset link");
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
+    prisma.passwordResetToken.deleteMany({ where: { userId: record.userId } }),
+    prisma.refreshToken.deleteMany({ where: { userId: record.userId } }),
+  ]);
+  return { message: "Password updated. You can sign in now." };
 }

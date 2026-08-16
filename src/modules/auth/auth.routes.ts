@@ -1,7 +1,16 @@
 import { Router } from "express";
 import { requireAuth } from "../../middleware/auth.js";
 import { validate } from "../../middleware/validate.js";
-import { loginSchema, logoutSchema, refreshSchema, signupSchema } from "./auth.schemas.js";
+import { acceptInvite } from "../staff/staff.service.js";
+import {
+  acceptInviteSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  logoutSchema,
+  refreshSchema,
+  resetPasswordSchema,
+  signupSchema,
+} from "./auth.schemas.js";
 import * as authService from "./auth.service.js";
 
 export const authRouter = Router();
@@ -29,4 +38,16 @@ authRouter.get("/me", requireAuth, async (req, res) => {
 authRouter.post("/refresh", validate(refreshSchema), async (req, res) => {
   const result = await authService.refresh(req.body.refreshToken);
   res.json(result);
+});
+
+authRouter.post("/forgot-password", validate(forgotPasswordSchema), async (req, res) => {
+  res.json(await authService.forgotPassword(req.body.email));
+});
+
+authRouter.post("/reset-password", validate(resetPasswordSchema), async (req, res) => {
+  res.json(await authService.resetPassword(req.body.token, req.body.password));
+});
+
+authRouter.post("/accept-invite", validate(acceptInviteSchema), async (req, res) => {
+  res.json(await acceptInvite(req.body));
 });

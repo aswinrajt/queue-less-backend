@@ -25,3 +25,7 @@ export const updateBusinessSchema = z.object({
     .length(7)
     .optional(),
 });
+
+export const deleteBusinessSchema = z.object({
+  confirmName: z.string().trim().min(1),
+});

@@ -40,6 +40,9 @@ export function toBusinessDto(business: Business, extra = false) {
       ...parseJson(business.publicPage, DEFAULT_PUBLIC_PAGE),
     },
     workingHours: parseJson<WorkingHour[]>(business.workingHours, DEFAULT_WORKING_HOURS),
+    smsIncluded: business.smsIncluded,
+    smsUsed: business.smsUsed,
+    stripeCustomerId: business.stripeCustomerId || null,
   };
 }
 

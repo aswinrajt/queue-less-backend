@@ -24,12 +24,18 @@ export const env = {
   databaseUrl: required("DATABASE_URL", "file:./dev.db"),
   jwtAccessSecret: required("JWT_ACCESS_SECRET", "dev-access-secret"),
   jwtRefreshSecret: required("JWT_REFRESH_SECRET", "dev-refresh-secret"),
-  accessTokenTtl: number("ACCESS_TOKEN_TTL", 3600),
+  accessTokenTtl: number("ACCESS_TOKEN_TTL", 900),
   refreshTokenTtlDays: number("REFRESH_TOKEN_TTL_DAYS", 7),
   refreshTokenTtlDaysRemember: number("REFRESH_TOKEN_TTL_DAYS_REMEMBER", 30),
   corsOrigin: (process.env.CORS_ORIGIN ?? "http://localhost:5173,http://localhost:3000,http://localhost:8080")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
-  publicAppUrl: process.env.PUBLIC_APP_URL ?? "http://localhost:5173",
+  publicAppUrl: process.env.PUBLIC_APP_URL ?? "http://localhost:8080",
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? "",
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? "",
+  twilioFromNumber: process.env.TWILIO_FROM_NUMBER ?? "",
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? "",
+  stripePriceId: process.env.STRIPE_PRICE_ID ?? "",
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
 };

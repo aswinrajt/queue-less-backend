@@ -4,8 +4,11 @@ import { badRequest, notFound, unprocessable } from "../../lib/errors.js";
 import { id } from "../../lib/ids.js";
 import { formatToken, minutesSince, startOfUtcDay } from "../../lib/time.js";
 import type { JoinChannel, StaffRole } from "../../types/domain.js";
+import { notifyTicketEvent } from "../messaging/sms.js";
+import { createNotification } from "../notifications/notifications.service.js";
 import { assertQueueAccess } from "../queues/queues.service.js";
-import { toTicketView, waitingLine } from "../views.js";
+import { publish } from "../realtime/hub.js";
+import { queueSettingsOf, toTicketView, waitingLine } from "../views.js";
 
 type Actor = { userId: string; businessId: string; role: StaffRole };
 
@@ -81,7 +84,25 @@ export async function performAction(
     const closed = await closeServing(queueId, "served");
     const called = await prisma.ticket.update({ where: { id: next.id }, data: { status: "serving" } });
     const fresh = await prisma.queue.findUniqueOrThrow({ where: { id: queueId }, include: { tickets: true } });
-    const { view } = viewsFor(fresh, fresh.tickets);
+    const { view, line } = viewsFor(fresh, fresh.tickets);
+    const settings = queueSettingsOf(fresh);
+    await createNotification(actor.businessId, `Now serving ${called.token}`, `${called.name} was called at ${fresh.name}.`, "queue");
+    await notifyTicketEvent(actor.businessId, called.phone, "TURN", {
+      token: called.token,
+      queueName: fresh.name,
+      location: fresh.location,
+    });
+    const twoAhead = line[2];
+    if (twoAhead && settings.smsTwoAhead) {
+      await notifyTicketEvent(actor.businessId, twoAhead.phone, "TWO_AHEAD", {
+        token: twoAhead.token,
+        queueName: fresh.name,
+      });
+    }
+    publish("queue", queueId, { type: "ticket.updated", ticketId: called.id });
+    publish("token", called.token, { type: "ticket.updated", ticketId: called.id });
+    if (closed) publish("token", closed.token, { type: "ticket.updated", ticketId: closed.id });
+    publish("business", actor.businessId, { type: "ticket.updated", queueId });
     return { called: view(called), closed: closed ? view(closed) : null };
   }
 
@@ -91,8 +112,12 @@ export async function performAction(
     if (!closed) throw unprocessable("NOBODY_SERVING", "No one is currently being served");
     if (status === "skipped" && closed.customerId) {
       await prisma.customer.update({ where: { id: closed.customerId }, data: { noShows: { increment: 1 } } });
+      await createNotification(actor.businessId, `${closed.token} skipped`, `${closed.name} was marked as a no-show.`, "customer");
     }
     const fresh = await prisma.queue.findUniqueOrThrow({ where: { id: queueId }, include: { tickets: true } });
+    publish("queue", queueId, { type: "ticket.updated", ticketId: closed.id });
+    publish("token", closed.token, { type: "ticket.updated", ticketId: closed.id });
+    publish("business", actor.businessId, { type: "ticket.updated", queueId });
     return viewsFor(fresh, fresh.tickets).view(closed);
   }
 
@@ -148,6 +173,24 @@ export async function issueTicket(
   });
 
   const fresh = await prisma.queue.findUniqueOrThrow({ where: { id: queue.id }, include: { tickets: true } });
+  const settings = queueSettingsOf(fresh);
+  if (input.phone) {
+    await notifyTicketEvent(queue.businessId, input.phone, "JOIN", {
+      token: ticket.token,
+      queueName: fresh.name,
+    });
+  }
+  const line = waitingLine(fresh.tickets);
+  const twoAhead = line[2];
+  if (twoAhead && settings.smsTwoAhead) {
+    await notifyTicketEvent(queue.businessId, twoAhead.phone, "TWO_AHEAD", {
+      token: twoAhead.token,
+      queueName: fresh.name,
+    });
+  }
+  publish("queue", queue.id, { type: "ticket.created", ticketId: ticket.id });
+  publish("token", ticket.token, { type: "ticket.created", ticketId: ticket.id });
+  publish("business", queue.businessId, { type: "ticket.created", queueId: queue.id });
   return viewsFor(fresh, fresh.tickets).view(ticket);
 }
 

@@ -1,19 +1,16 @@
 import { prisma } from "../../db/prisma.js";
-import { conflict, forbidden, notFound } from "../../lib/errors.js";
+import { conflict, forbidden, notFound, unprocessable } from "../../lib/errors.js";
 import { id } from "../../lib/ids.js";
 import { parseJson, toJson } from "../../lib/json.js";
+import { queueLimit } from "../../lib/plans.js";
 import { uniqueSlug } from "../../lib/slug.js";
 import { DEFAULT_QUEUE_SETTINGS } from "../../types/domain.js";
 import type { QueueSettings, QueueStatus, StaffRole } from "../../types/domain.js";
+import { createNotification } from "../notifications/notifications.service.js";
+import { publish } from "../realtime/hub.js";
 import { toQueueView } from "../views.js";
 
 type Actor = { userId: string; businessId: string; role: StaffRole };
-
-async function notify(businessId: string, title: string, body: string) {
-  await prisma.notification.create({
-    data: { id: id("n"), businessId, title, body, kind: "queue" },
-  });
-}
 
 export async function assertQueueAccess(actor: Actor, queueId: string) {
   const queue = await prisma.queue.findFirst({
@@ -72,6 +69,12 @@ export async function createQueue(
     settings?: Partial<QueueSettings>;
   },
 ) {
+  const business = await prisma.business.findUniqueOrThrow({ where: { id: actor.businessId } });
+  const existingCount = await prisma.queue.count({ where: { businessId: actor.businessId } });
+  if (existingCount >= queueLimit(business.plan)) {
+    throw unprocessable("QUEUE_LIMIT", "Free plan allows 1 queue. Upgrade to add more.");
+  }
+
   const duplicate = await prisma.queue.findFirst({
     where: { businessId: actor.businessId, name: { equals: input.name, mode: "insensitive" } },
   });
@@ -101,11 +104,13 @@ export async function createQueue(
     include: { tickets: true },
   });
 
-  await notify(
+  await createNotification(
     actor.businessId,
     `${queue.name} created`,
     `Tokens start at ${queue.tokenPrefix}-001 · ${queue.avgServiceMinutes} min average service.`,
+    "queue",
   );
+  publish("business", actor.businessId, { type: "queue.status_changed", status: queue.status, queueId: queue.id });
   return toQueueView(queue, queue.tickets);
 }
 
@@ -176,11 +181,16 @@ export async function updateQueue(
     },
     include: { tickets: true },
   });
+  if (input.status && input.status !== queue.status) {
+    publish("queue", queueId, { type: "queue.status_changed", status: updated.status });
+    publish("business", actor.businessId, { type: "queue.status_changed", status: updated.status, queueId });
+  }
   return toQueueView(updated, updated.tickets);
 }
 
 export async function deleteQueue(actor: Actor, queueId: string) {
   const queue = await assertQueueAccess(actor, queueId);
   await prisma.queue.delete({ where: { id: queue.id } });
-  await notify(actor.businessId, `${queue.name} deleted`, "The queue and its tickets were removed.");
+  await createNotification(actor.businessId, `${queue.name} deleted`, "The queue and its tickets were removed.", "queue");
+  publish("queue", queueId, { type: "ticket.removed", queueId });
 }

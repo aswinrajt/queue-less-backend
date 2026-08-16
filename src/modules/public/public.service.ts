@@ -111,4 +111,7 @@ export async function leavePublicToken(token: string) {
     throw unprocessable("INVALID_STATE", "Only waiting or held tickets can leave the queue");
   }
   await prisma.ticket.delete({ where: { id: ticket.id } });
+  const { publish } = await import("../realtime/hub.js");
+  publish("queue", ticket.queueId, { type: "ticket.removed", ticketId: ticket.id });
+  publish("token", ticket.token, { type: "ticket.removed", ticketId: ticket.id });
 }

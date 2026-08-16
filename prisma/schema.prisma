@@ -15,10 +15,14 @@ model Business {
   phone        String   @default("")
   address      String   @default("")
   businessType String
-  publicPage   String   @default("{}")
-  workingHours String   @default("[]")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  publicPage               String   @default("{}")
+  workingHours             String   @default("[]")
+  notificationPreferences  String   @default("{}")
+  smsIncluded              Int      @default(2000)
+  smsUsed                  Int      @default(0)
+  stripeCustomerId         String   @default("")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
   users         User[]
   queues        Queue[]
@@ -36,8 +40,9 @@ model User {
   passwordHash String
   role         String
   status       String   @default("Active")
-  queueIds     String   @default("[]")
-  createdAt    DateTime @default(now())
+  queueIds         String    @default("[]")
+  inviteTokenHash  String    @default("")
+  createdAt        DateTime  @default(now())
   updatedAt    DateTime @updatedAt
 
   refreshTokens       RefreshToken[]

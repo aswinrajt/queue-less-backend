@@ -2,6 +2,7 @@ export type QueueStatus = "active" | "paused" | "closed";
 export type TicketStatus = "waiting" | "serving" | "served" | "skipped" | "held";
 export type JoinChannel = "QR scan" | "Walk-in" | "Web link" | "Reception";
 export type StaffRole = "Owner" | "Manager" | "Counter staff";
+export type NotificationKind = "queue" | "customer" | "staff" | "system";
 
 export type QueueSettings = {
   smsTwoAhead: boolean;
@@ -31,6 +32,17 @@ export const DEFAULT_QUEUE_SETTINGS: QueueSettings = {
   allowSelfJoin: true,
   askPartySize: false,
   priorityTokens: false,
+};
+
+export const DEFAULT_NOTIFICATION_PREFERENCES = {
+  customerTwoAhead: true,
+  customerYourTurn: true,
+  customerDelay: true,
+  customerFeedback: false,
+  teamWaitAboveTarget: true,
+  teamNoShows: true,
+  teamDailySummary: true,
+  teamStaffSignIn: false,
 };
 
 export const DEFAULT_PUBLIC_PAGE: PublicPageSettings = {
